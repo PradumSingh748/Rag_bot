@@ -1,38 +1,79 @@
 import streamlit as st
-from rag_app import ask_question
+import tempfile
 
-st.set_page_config(page_title="PDF Chatbot")
+from rag_app import (
+    create_vector_database,
+    create_rag_chain
+)
 
-st.title("📄 Chat with your PDF")
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+st.set_page_config(
+    page_title="PDF Chatbot"
+)
 
-# Show previous conversation
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+st.title("📄 Chat With Your PDF")
 
-# Chat input
-prompt = st.chat_input("Ask a question...")
 
-if prompt:
+if "rag_chain" not in st.session_state:
+    st.session_state.rag_chain = None
 
-    # Show user message
-    st.session_state.messages.append(
-        {"role": "user", "content": prompt}
+
+uploaded_file = st.file_uploader(
+    "Upload PDF",
+    type="pdf"
+)
+
+
+if uploaded_file:
+
+    if st.button("Process Document"):
+
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=".pdf"
+        ) as temp:
+
+            temp.write(
+                uploaded_file.getvalue()
+            )
+
+            pdf_path = temp.name
+
+
+        with st.spinner(
+            "Creating knowledge base..."
+        ):
+
+            retriever = create_vector_database(pdf_path)
+
+            st.session_state.rag_chain = create_rag_chain(
+                retriever
+            )
+
+
+        st.success(
+            "Document processed successfully!"
+        )
+
+
+if st.session_state.rag_chain:
+
+    question = st.chat_input(
+        "Ask something about your document"
     )
 
-    with st.chat_message("user"):
-        st.markdown(prompt)
 
-    # Get answer
-    with st.chat_message("assistant"):
+    if question:
+
         with st.spinner("Thinking..."):
-            answer = ask_question(prompt)
-            st.markdown(answer)
 
-    # Save assistant response
-    st.session_state.messages.append(
-        {"role": "assistant", "content": answer}
-    )
+            response = st.session_state.rag_chain.invoke(
+                question
+            )
+
+
+        st.chat_message("user").write(question)
+
+        st.chat_message("assistant").write(
+            response.content
+        )
